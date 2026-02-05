@@ -1,0 +1,69 @@
+services:
+  db:
+    image: mariadb:10.11
+    container_name: irishtrades-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wordpress
+      MYSQL_PASSWORD: wordpress
+      MYSQL_ROOT_PASSWORD: rootpass
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-prootpass"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  wordpress:
+    image: wordpress:php8.2-apache
+    container_name: irishtrades-wordpress
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${WP_PORT:-8090}:80"
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', 'http://localhost:${WP_PORT:-8090}');
+        define('WP_SITEURL', 'http://localhost:${WP_PORT:-8090}');
+    volumes:
+      - wp_data:/var/www/html
+      - ./wordpress/wp-content/themes/irishtrades-pro:/var/www/html/wp-content/themes/irishtrades-pro
+      - ./wordpress/wp-content/plugins/irishtrades-suite:/var/www/html/wp-content/plugins/irishtrades-suite
+
+  bootstrap:
+    image: wordpress:cli
+    container_name: irishtrades-bootstrap
+    depends_on:
+      db:
+        condition: service_healthy
+      wordpress:
+        condition: service_started
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+      WP_URL: http://localhost:${WP_PORT:-8090}
+      WP_TITLE: Irish Tradespeople Ireland
+      WP_ADMIN_USER: admin
+      WP_ADMIN_PASSWORD: admin
+      WP_ADMIN_EMAIL: admin@irishtrades.ie
+    entrypoint: ["bash", "/setup/wp-bootstrap.sh"]
+    volumes:
+      - wp_data:/var/www/html
+      - ./setup:/setup
+      - ./wordpress/wp-content/themes/irishtrades-pro:/var/www/html/wp-content/themes/irishtrades-pro
+      - ./wordpress/wp-content/plugins/irishtrades-suite:/var/www/html/wp-content/plugins/irishtrades-suite
+    profiles: ["setup"]
+
+volumes:
+  db_data:
+  wp_data:
